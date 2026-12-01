@@ -56,11 +56,28 @@ public:
         }
     }
 
+    // swap
+    void swap(Vector& other) noexcept
+    {
+        std::swap(data_, other.data_);          // обмениваем два указателя
+        std::swap(capacity_, other.capacity_);  // обмениваем вместимость
+        std::swap(size_, other.size_);          // обмениваем размеры
+    }
+
     // конструктор копирования
-    Vector(const Vector<T>& vec) : data_(nullptr), size_(vec.size()), capacity_(vec.size()) {
+    Vector(const Vector<T>& vec) : data_(nullptr), size_(vec.size_), capacity_(vec.size_) {
         if (capacity_ > 0) data_ = static_cast<T*>(::operator new(capacity_ * sizeof(T)));
-        for (std::size_t i = 0; i < size_; ++i) {
-            new (data_ + i) T(vec.data_[i]);
+        std::size_t i=0;
+        try {
+            for (; i < size_; ++i) {
+                new (data_ + i) T(vec.data_[i]);
+            }
+        } catch (...) {
+            for (std::size_t j = 0; j < i; ++j) {
+            data_[j].~T();
+        }
+        ::operator delete(data_);
+        throw;
         }
     }
 
@@ -76,20 +93,8 @@ public:
         if (this == &vec) {
             return *this;
         }
-        T* new_data;
-        if (vec.capacity_ > 0) new_data = static_cast<T*>(::operator new(vec.capacity_ * sizeof(T))); else new_data = nullptr;
-        for (std::size_t i = 0; i < vec.size_; ++i) {
-            new (new_data + i) T(vec.data_[i]);
-        }
-
-        for (std::size_t i = 0; i < size_; ++i) {
-            data_[i].~T();
-        }
-        ::operator delete(data_);
-        data_ = new_data;
-        size_ = vec.size_;
-        capacity_ = vec.capacity_;
-
+        Vector<T> copy{vec};
+        swap(copy);
         return *this;
     }
 
@@ -222,6 +227,21 @@ public:
     iterator end() {return iterator(data_)+size_;}
     const_iterator begin() const { return const_iterator(data_); }
     const_iterator end()   const { return const_iterator(data_ + size_); }
+
+    void shrink_to_fit() {
+        if (capacity_ == size_) return;
+        T* new_data = nullptr;
+        if (size_ > 0) {
+            new_data = static_cast<T*>(::operator new(size_ * sizeof(T)));
+            for (std::size_t i = 0; i < size_; ++i) {
+                new (new_data + i) T(std::move(data_[i]));
+                data_[i].~T();
+            }
+        }
+        ::operator delete(data_);
+        data_ = new_data;
+        capacity_ = size_;
+    }
 };
 
 
